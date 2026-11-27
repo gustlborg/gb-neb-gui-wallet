@@ -1,0 +1,56 @@
+[package]
+name = "neb-gui-wallet"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+description = "Desktop wallet for NEB (Neural Engine Byte): keys, balance, receive and send."
+
+[dependencies]
+# The official wallet library and chain code of NEB 1.0.9 (tag v1.0.9): keys, key file encryption, coin selection,
+# signing and the transaction format come from there unchanged.
+neb-wallet = { git = "https://github.com/SilasEigen/neb", rev = "94fda624f0c941269d1f89ecc4bf6f3570064920" }
+neb-chain = { git = "https://github.com/SilasEigen/neb", rev = "94fda624f0c941269d1f89ecc4bf6f3570064920" }
+
+eframe = "=0.37.0"
+ureq = { version = "=3.5.2", default-features = false, features = ["rustls", "socks-proxy"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zeroize = "1"
+arboard = "3"
+blake3 = "1"
+qrcode = { version = "=0.13.0", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }
+rfd = "0.17"
+# the key derivation and the cipher of the key file (used by neb-wallet): with their memory wiped after use
+argon2 = { version = "0.6", features = ["zeroize"] }
+chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+
+[build-dependencies]
+winresource = { version = "0.1.31", default-features = false }
+
+[features]
+# Tests only: EFRAME_SCREENSHOT_TO=file.png saves the window and quits.
+screenshot = ["eframe/__screenshot", "eframe/glow"]
+# Development only: NEBGW_TEST_NODE=http://127.0.0.1:PORT reads a node of the test network instead of the public node.
+devtest = []
+# Development only: screenshots of every screen (see src/demo.rs).
+demo = []
+
+[profile.release]
+overflow-checks = true
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "unwind"
+
+[profile.test]
+opt-level = 2
+
+[workspace]
