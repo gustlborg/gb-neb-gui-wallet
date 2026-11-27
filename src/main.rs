@@ -1,7 +1,7 @@
 //! NEB Wallet: a desktop wallet for NEB (Neural Engine Byte).
 //!
 //! Keys, key file encryption, coin selection, signing and the transaction format come from the official `neb-wallet`
-//! library of NEB 1.0.9; this program adds the window, a careful handling of the key file, HTTPS to the project's public
+//! library of NEB 1.0.11; this program adds the window, a careful handling of the key file, HTTPS to the project's public
 //! node, the review of every payment before it is signed, and the history from an explorer.
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
@@ -10,6 +10,8 @@ mod clip;
 mod config;
 #[cfg(feature = "demo")]
 mod demo;
+#[cfg(target_os = "linux")]
+mod desktop;
 #[cfg(test)]
 mod e2e;
 mod explorer;
@@ -97,11 +99,13 @@ fn harden_process() {
 
 fn main() -> eframe::Result {
     harden_process();
+    #[cfg(target_os = "linux")]
+    desktop::register(config::Dirs::portable());
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/logo.png")).expect("icon");
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("NEB Wallet")
-            .with_app_id("neb-gui-wallet")
+            .with_app_id("neb-gui-wallet") // = desktop::APP_ID, the name of the desktop entry on Linux
             .with_inner_size([1200.0, 820.0])
             .with_min_inner_size([980.0, 660.0])
             .with_icon(Arc::new(icon)),

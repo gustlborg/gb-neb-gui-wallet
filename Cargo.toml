@@ -1,16 +1,16 @@
 [package]
 name = "neb-gui-wallet"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
 description = "Desktop wallet for NEB (Neural Engine Byte): keys, balance, receive and send."
 
 [dependencies]
-# The official wallet library and chain code of NEB 1.0.9 (tag v1.0.9): keys, key file encryption, coin selection,
+# The official wallet library and chain code of NEB 1.0.11 (tag v1.0.11): keys, key file encryption, coin selection,
 # signing and the transaction format come from there unchanged.
-neb-wallet = { git = "https://github.com/SilasEigen/neb", rev = "94fda624f0c941269d1f89ecc4bf6f3570064920" }
-neb-chain = { git = "https://github.com/SilasEigen/neb", rev = "94fda624f0c941269d1f89ecc4bf6f3570064920" }
+neb-wallet = { git = "https://github.com/SilasEigen/neb", rev = "981b10e9db87add157206b85cb4c31859610968d" }
+neb-chain = { git = "https://github.com/SilasEigen/neb", rev = "981b10e9db87add157206b85cb4c31859610968d" }
 
 eframe = "=0.37.0"
 ureq = { version = "=3.5.2", default-features = false, features = ["rustls", "socks-proxy"] }

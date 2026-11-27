@@ -1102,7 +1102,7 @@ impl App {
         ui.add_space(14.0);
         card(ui, &p, |ui| {
             w::section(ui, &p, "05", l.t("About", "Über"), "");
-            ui.label(w::mono(&format!("NEB Wallet {} · neb-wallet library 1.0.9 · Apache-2.0", env!("CARGO_PKG_VERSION")), 12.5, p.ink2));
+            ui.label(w::mono(&format!("NEB Wallet {} · neb-wallet library 1.0.11 · Apache-2.0", env!("CARGO_PKG_VERSION")), 12.5, p.ink2));
             ui.label(w::mono(
                 l.t(
                     "Connects only to the node and, if switched on, the explorer above. No telemetry, no update checks. Fonts: Anton, Archivo, IBM Plex Mono (SIL OFL 1.1). Licences of all parts: NOTICE and THIRD-PARTY-LICENSES.txt in the download.",

@@ -1,7 +1,7 @@
 GB NEB Wallet
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
-This program uses the neb-wallet and neb-chain libraries of NEB (https://github.com/SilasEigen/neb, tag v1.0.9),
+This program uses the neb-wallet and neb-chain libraries of NEB (https://github.com/SilasEigen/neb, tag v1.0.11),
 licensed under the Apache License, Version 2.0.
 
 The release packages also hold THIRD-PARTY-LICENSES.txt: the licences of every library and font that is built into

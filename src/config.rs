@@ -117,11 +117,17 @@ pub struct Dirs {
 }
 
 impl Dirs {
+    fn exe_dir() -> PathBuf {
+        std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| PathBuf::from("."))
+    }
+
+    /// True when a file `portable.txt` lies next to the program: everything stays beside it.
+    pub fn portable() -> bool {
+        Self::exe_dir().join("portable.txt").exists()
+    }
+
     pub fn detect() -> Dirs {
-        let exe_dir = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(Path::to_path_buf))
-            .unwrap_or_else(|| PathBuf::from("."));
+        let exe_dir = Self::exe_dir();
         if exe_dir.join("portable.txt").exists() {
             return Dirs { root: exe_dir.join("data") };
         }

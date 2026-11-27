@@ -4,7 +4,7 @@ A desktop wallet for **NEB (Neural Engine Byte)** on Windows and Linux: create o
 receive with a QR code, send with a review of every payment.
 
 Keys, key file encryption, coin selection, signing and the transaction format come from the official `neb-wallet`
-library of NEB 1.0.9. Wallet files of the official command-line `neb-wallet` open here, and the other way round.
+library of NEB 1.0.11. Wallet files of the official command-line `neb-wallet` open here, and the other way round.
 
 ## Use
 

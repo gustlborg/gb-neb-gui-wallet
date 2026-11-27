@@ -2147,16 +2147,16 @@ dependencies = [
 
 [[package]]
 name = "neb-block"
-version = "1.0.9"
-source = "git+https://github.com/SilasEigen/neb?rev=94fda624f0c941269d1f89ecc4bf6f3570064920#94fda624f0c941269d1f89ecc4bf6f3570064920"
+version = "1.0.11"
+source = "git+https://github.com/SilasEigen/neb?rev=981b10e9db87add157206b85cb4c31859610968d#981b10e9db87add157206b85cb4c31859610968d"
 dependencies = [
  "blake3",
 ]
 
 [[package]]
 name = "neb-chain"
-version = "1.0.9"
-source = "git+https://github.com/SilasEigen/neb?rev=94fda624f0c941269d1f89ecc4bf6f3570064920#94fda624f0c941269d1f89ecc4bf6f3570064920"
+version = "1.0.11"
+source = "git+https://github.com/SilasEigen/neb?rev=981b10e9db87add157206b85cb4c31859610968d#981b10e9db87add157206b85cb4c31859610968d"
 dependencies = [
  "blake3",
  "ed25519-dalek",
@@ -2168,20 +2168,20 @@ dependencies = [
 
 [[package]]
 name = "neb-codec"
-version = "1.0.9"
-source = "git+https://github.com/SilasEigen/neb?rev=94fda624f0c941269d1f89ecc4bf6f3570064920#94fda624f0c941269d1f89ecc4bf6f3570064920"
+version = "1.0.11"
+source = "git+https://github.com/SilasEigen/neb?rev=981b10e9db87add157206b85cb4c31859610968d#981b10e9db87add157206b85cb4c31859610968d"
 
 [[package]]
 name = "neb-difficulty"
-version = "1.0.9"
-source = "git+https://github.com/SilasEigen/neb?rev=94fda624f0c941269d1f89ecc4bf6f3570064920#94fda624f0c941269d1f89ecc4bf6f3570064920"
+version = "1.0.11"
+source = "git+https://github.com/SilasEigen/neb?rev=981b10e9db87add157206b85cb4c31859610968d#981b10e9db87add157206b85cb4c31859610968d"
 dependencies = [
  "neb-block",
 ]
 
 [[package]]
 name = "neb-gui-wallet"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arboard",
  "argon2",
@@ -2204,13 +2204,13 @@ dependencies = [
 
 [[package]]
 name = "neb-json"
-version = "1.0.9"
-source = "git+https://github.com/SilasEigen/neb?rev=94fda624f0c941269d1f89ecc4bf6f3570064920#94fda624f0c941269d1f89ecc4bf6f3570064920"
+version = "1.0.11"
+source = "git+https://github.com/SilasEigen/neb?rev=981b10e9db87add157206b85cb4c31859610968d#981b10e9db87add157206b85cb4c31859610968d"
 
 [[package]]
 name = "neb-pow"
-version = "1.0.9"
-source = "git+https://github.com/SilasEigen/neb?rev=94fda624f0c941269d1f89ecc4bf6f3570064920#94fda624f0c941269d1f89ecc4bf6f3570064920"
+version = "1.0.11"
+source = "git+https://github.com/SilasEigen/neb?rev=981b10e9db87add157206b85cb4c31859610968d#981b10e9db87add157206b85cb4c31859610968d"
 dependencies = [
  "blake3",
  "cc",
@@ -2218,8 +2218,8 @@ dependencies = [
 
 [[package]]
 name = "neb-wallet"
-version = "1.0.9"
-source = "git+https://github.com/SilasEigen/neb?rev=94fda624f0c941269d1f89ecc4bf6f3570064920#94fda624f0c941269d1f89ecc4bf6f3570064920"
+version = "1.0.11"
+source = "git+https://github.com/SilasEigen/neb?rev=981b10e9db87add157206b85cb4c31859610968d#981b10e9db87add157206b85cb4c31859610968d"
 dependencies = [
  "argon2",
  "blake3",
