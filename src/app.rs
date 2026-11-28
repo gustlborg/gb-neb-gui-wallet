@@ -74,9 +74,10 @@ pub struct Snapshot {
     pub node_seen: BTreeSet<String>,
     pub history: Vec<HistoryTx>,
     pub history_pages: u32,
-    pub at: u64,
     /// The explorer was asked about every address of the wallet (its balance can be compared).
     pub all_addresses: bool,
+    /// Blocks read for the sky since the last refresh, oldest first.
+    pub stars: Vec<crate::sky::Star>,
 }
 
 impl Snapshot {
@@ -110,6 +111,8 @@ pub enum Event {
     KeysChanged(PathBuf, Result<Vec<KeyInfo>, String>),
     PasswordChanged(PathBuf, Result<bool, String>),
     History(PathBuf, u32, Result<(Vec<HistoryTx>, u32), String>),
+    /// The height of the chain, for the live bar of the start screen.
+    StartTip(Result<u32, String>),
 }
 
 pub struct Created {
@@ -183,6 +186,7 @@ pub struct Session {
     pub proxy_edit: String,
     pub explorer_edit: String,
     pub settings_error: Option<String>,
+    pub sky: crate::sky::Sky,
 }
 
 impl Session {
@@ -298,6 +302,10 @@ pub struct App {
     /// The licence window, when open: the document shown (see `licences`).
     pub licences: Option<usize>,
     pub start_error: Option<String>,
+    /// The live bar of the start screen: the last height read, when it was asked for, and whether a read runs.
+    pub start_tip: Option<u32>,
+    start_tip_at: f64,
+    start_tip_busy: bool,
     pub last_input: f64,
     pub theme_applied: Option<crate::config::Theme>,
     /// A secret key the user copied: the clipboard is cleared again (see `clip`).
@@ -350,6 +358,9 @@ impl App {
             secrets_view: None,
             licences: None,
             start_error: None,
+            start_tip: None,
+            start_tip_at: f64::NEG_INFINITY,
+            start_tip_busy: false,
             last_input: wall(),
             theme_applied: None,
             secret_clip: None,
@@ -453,6 +464,7 @@ impl App {
             proxy_edit: self.settings.proxy.clone(),
             explorer_edit: self.settings.explorer_url.clone(),
             settings_error: None,
+            sky: crate::sky::Sky::default(),
         });
         self.last_input = wall();
         Ok(())
@@ -595,10 +607,22 @@ impl App {
         let keys = s.keys.clone();
         let path = s.path.clone();
         let open = s.journal().open_txids(now());
+        // for the sky: the blocks it has not read yet, and what of them is this wallet's
+        let have = s.sky.newest();
+        let locks: BTreeSet<[u8; 32]> = keys.iter().flat_map(|k| [k.lock, k.multisig_lock]).collect();
+        let mut own: BTreeSet<[u8; 32]> = s.journal().txids().filter_map(crate::node::hex32).collect();
+        own.extend(s.history.iter().filter(|t| t.kind == explorer::Kind::Out).filter_map(|t| crate::node::hex32(&t.txid)));
         spawn(&self.ctx, &self.tx, move || {
             let r = (|| {
                 let chain = conn.node.check_network(conn.network.genesis())?;
                 let coins = conn.node.coins(&keys)?;
+                let first = coins.tip.saturating_sub(crate::sky::KEEP - 1);
+                let mut stars = Vec::new();
+                for h in have.map_or(first, |h| (h + 1).max(first))..=coins.tip {
+                    // a block that cannot be read is tried again at the next refresh
+                    let Ok(block) = conn.node.block(h) else { break };
+                    stars.push(crate::sky::Star::from_block(h, &block, &locks, &own));
+                }
                 // evidence for open payments: an output of each to its first recipient on the chain
                 let mut node_seen = BTreeSet::new();
                 for sent in &open {
@@ -618,8 +642,8 @@ impl App {
                     node_seen,
                     history: Vec::new(),
                     history_pages: 1,
-                    at: now(),
                     all_addresses: keys.len() <= HISTORY_KEYS,
+                    stars,
                 };
                 if let Some((http, base)) = &conn.explorer {
                     match history_page(http, base, &keys, 1) {
@@ -637,6 +661,19 @@ impl App {
             })();
             Event::Refreshed(path, r)
         });
+    }
+
+    /// Reads the height of the chain every 30 s while the start screen shows (one small request).
+    pub fn poll_start_tip(&mut self) {
+        let t = self.ctx.input(|i| i.time);
+        self.ctx.request_repaint_after(std::time::Duration::from_secs(30));
+        let Ok(conn) = self.conn.clone() else { return };
+        if self.start_tip_busy || t - self.start_tip_at < 30.0 {
+            return;
+        }
+        self.start_tip_busy = true;
+        self.start_tip_at = t;
+        spawn(&self.ctx, &self.tx, move || Event::StartTip(conn.node.tip()));
     }
 
     pub fn load_history(&mut self, page: u32) {
@@ -891,10 +928,12 @@ impl App {
                     }
                 },
                 Event::Refreshed(path, r) => {
+                    let t = self.ctx.input(|i| i.time);
                     let Some(s) = self.session_for(&path) else { continue };
                     s.refreshing = false;
                     match r {
-                        Ok((chain, snap)) => {
+                        Ok((chain, mut snap)) => {
+                            s.sky.add(std::mem::take(&mut snap.stars), snap.coins.tip, t);
                             s.chain_id = Some(chain);
                             s.error = None;
                             if s.history_page <= 1 {
@@ -912,6 +951,12 @@ impl App {
                             self.resend_due();
                         }
                         Err(e) => s.error = Some(e),
+                    }
+                }
+                Event::StartTip(r) => {
+                    self.start_tip_busy = false;
+                    if let Ok(tip) = r {
+                        self.start_tip = Some(tip);
                     }
                 }
                 Event::History(path, page, r) => {

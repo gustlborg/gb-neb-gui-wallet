@@ -61,6 +61,15 @@ pub struct WalletEntry {
     pub backup_confirmed: bool,
 }
 
+/// How much the sky of the overview moves (see `sky`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum Motion {
+    #[default]
+    Full,
+    Calm,
+    Off,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Contact {
@@ -82,6 +91,9 @@ pub struct Settings {
     pub wallets: Vec<WalletEntry>,
     pub last_wallet: String,
     pub contacts: Vec<Contact>,
+    pub motion: Motion,
+    /// The sky of the overview is folded away (not drawn).
+    pub sky_hidden: bool,
 }
 
 impl Default for Settings {
@@ -96,6 +108,8 @@ impl Default for Settings {
             wallets: Vec::new(),
             last_wallet: String::new(),
             contacts: Vec::new(),
+            motion: Motion::Full,
+            sky_hidden: false,
         }
     }
 }

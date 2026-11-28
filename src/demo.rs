@@ -4,7 +4,7 @@
 //! `NEBGW_DEMO_WALLET` + `NEBGW_DEMO_PASSWORD_FILE` open a wallet; `NEBGW_DEMO_TAB` picks what is shown: start,
 //! create, unlock, backup, overview, send, review, prompt, receive, history, contacts, settings, secrets.
 //! `NEBGW_DEMO_THEME=light` and `NEBGW_DEMO_LANG=de|en` change the look. `NEBGW_DEMO_TO` and `NEBGW_DEMO_AMOUNT` fill the
-//! send form. `NEBGW_DEMO_LICENCES=0|1|2` opens the licence window on that document.
+//! send form. `NEBGW_DEMO_SAMPLE=1` adds made-up history rows and marks two stars as this wallet's. `NEBGW_DEMO_LICENCES=0|1|2` opens the licence window on that document.
 
 use std::path::PathBuf;
 
@@ -31,6 +31,9 @@ pub struct Demo {
     opened: bool,
     staged: bool,
     asked: bool,
+    /// `NEBGW_DEMO_FPS=1`: frames per second on stderr every 5 s (for measuring).
+    frames: u32,
+    frames_at: f64,
 }
 
 fn env(name: &str) -> Option<String> {
@@ -54,6 +57,8 @@ impl Demo {
             opened: false,
             staged: false,
             asked: false,
+            frames: 0,
+            frames_at: 0.0,
         })
     }
 }
@@ -62,6 +67,16 @@ impl App {
     pub fn demo_frame(&mut self, ctx: &egui::Context) {
         let Some(mut d) = self.demo.take() else { return };
         let t = ctx.input(|i| i.time);
+        if env("NEBGW_DEMO_FPS").is_some() {
+            d.frames += 1;
+            if t - d.frames_at >= 5.0 {
+                let (focused, minimized, occluded) = ctx.input(|i| (i.viewport().focused, i.viewport().minimized, i.viewport().occluded));
+                let tab = self.session.as_ref().map(|s| format!("{:?}", s.tab));
+                eprintln!("fps {:.1} focused {focused:?} minimized {minimized:?} occluded {occluded:?} tab {tab:?} stars {}", f64::from(d.frames) / (t - d.frames_at), self.session.as_ref().map_or(0, |s| s.sky.stars.len()));
+                d.frames = 0;
+                d.frames_at = t;
+            }
+        }
         if !d.opened {
             d.opened = true;
             if let Some(theme) = env("NEBGW_DEMO_THEME") {
@@ -137,6 +152,27 @@ impl App {
                             "settings" => Tab::Settings,
                             _ => Tab::Overview,
                         };
+                        // NEBGW_DEMO_SAMPLE=1: made-up history rows and sky marks, to look at the layout with data
+                        if env("NEBGW_DEMO_SAMPLE").is_some() {
+                            use crate::explorer::{HistoryTx, Kind};
+                            let tip = s.snap.as_ref().map_or(0, |sn| sn.coins.tip);
+                            let day = 86_400;
+                            let t = crate::journal::now();
+                            let sample = [(Kind::In, 5, 1_900_000_000i64, 600), (Kind::Out, 56, -320_000_000, 3_000), (Kind::Mined, 73, 1_900_000_000, day), (Kind::In, 166, 2_000_000_000, day + 4_000), (Kind::Out, 228, -500_000_000, 2 * day), (Kind::In, 257, 25_000_000_000, 2 * day + 900)];
+                            s.history = sample
+                                .iter()
+                                .enumerate()
+                                .map(|(i, (kind, back, delta, ago))| HistoryTx { txid: format!("{:064x}", 0x5a5a_0000 + i), height: tip.saturating_sub(*back), time: t - ago, delta: *delta, kind: kind.clone() })
+                                .collect();
+                            if let Some(st) = s.sky.stars.get_mut(2) {
+                                st.sent = true;
+                                st.txs = st.txs.max(1);
+                            }
+                            if let Some(st) = s.sky.stars.get_mut(5) {
+                                st.received = true;
+                                st.txs = st.txs.max(2);
+                            }
+                        }
                         if matches!(what, "send" | "review" | "prompt" | "sendnow") {
                             s.send.rows = vec![SendRow {
                                 address: env("NEBGW_DEMO_TO").unwrap_or_default(),

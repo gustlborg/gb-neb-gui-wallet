@@ -174,6 +174,43 @@ fn footer(ui: &mut Ui, app: &mut App) {
 
 impl App {
     pub fn start_ui(&mut self, ui: &mut Ui) -> Option<Screen> {
+        self.poll_start_tip();
+        let (p, l) = (self.p, self.l);
+        let tip = self.start_tip;
+        let (node, testnet) = self.conn.as_ref().map_or((String::new(), false), |c| (c.node_label.clone(), c.network == crate::config::Network::Testnet));
+        egui::Panel::bottom("start-live")
+            .exact_size(36.0)
+            .show_separator_line(false)
+            .frame(egui::Frame::new().fill(p.bg2).inner_margin(egui::Margin::symmetric(28, 0)).stroke(egui::Stroke::new(1.0, p.line)))
+            .show(ui, |ui| {
+                ui.horizontal_centered(|ui| {
+                    ui.spacing_mut().item_spacing.x = 22.0;
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 7.0;
+                        let (r, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
+                        let dot = if tip.is_some() { p.good } else { p.warn };
+                        ui.painter().circle_filled(r.center(), 3.5, dot);
+                        let name = if testnet { "NEB TESTNET" } else { "NEB MAINNET" };
+                        ui.label(RichText::new(name).font(FontId::new(11.5, crate::theme::mono_bold())).color(dot).extra_letter_spacing(0.9));
+                    });
+                    if let Some(tp) = tip {
+                        ui.label(w::mono(&format!("{} {}", l.t("Height", "Höhe"), l.int(u64::from(tp))), 12.0, p.ink2));
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            ui.label(w::mono(l.t("Next star", "Nächster Stern"), 12.0, p.mut1));
+                            let kepler = (tp + 1) % 2 == 0;
+                            ui.label(RichText::new(if kepler { "Kepler" } else { "TESS" }).font(FontId::new(12.0, crate::theme::mono_bold())).color(if kepler { p.acc_hi } else { p.tess }));
+                        });
+                    } else {
+                        ui.label(w::mono(l.t("reading the chain …", "lese die Kette …"), 12.0, p.mut1));
+                    }
+                    ui.label(w::mono(&format!("Node {node}"), 12.0, p.mut1));
+                });
+            });
+        egui::CentralPanel::default().frame(egui::Frame::new()).show(ui, |ui| self.start_body(ui)).inner
+    }
+
+    fn start_body(&mut self, ui: &mut Ui) -> Option<Screen> {
         let mut next = None;
         let mut open: Option<PathBuf> = None;
         let mut forget: Option<String> = None;

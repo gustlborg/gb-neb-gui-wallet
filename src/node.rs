@@ -110,6 +110,18 @@ impl Node {
         v.as_str().and_then(hex32).ok_or_else(|| "node: a block hash is not 64 hex characters".to_string())
     }
 
+    /// The block at `height`, decoded (the node gives it as hex).
+    pub fn block(&self, height: u32) -> Result<neb_chain::Block, String> {
+        let hash = self.block_hash(height)?;
+        let v = self.call("getblock", vec![json!(hex(&hash))])?;
+        let text = v.as_str().ok_or("node: getblock did not give a hex string")?;
+        if text.len() % 2 != 0 || !text.is_ascii() {
+            return Err("node: a block is not hex".into());
+        }
+        let bytes: Option<Vec<u8>> = (0..text.len() / 2).map(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).ok()).collect();
+        neb_chain::Block::decode(&bytes.ok_or("node: a block is not hex")?).map_err(|e| format!("node: block {height}: {e}"))
+    }
+
     /// The chain id (block 0). It must be `expected`, or the node is on another network.
     pub fn check_network(&self, expected: &str) -> Result<[u8; 32], String> {
         let id = self.block_hash(0)?;

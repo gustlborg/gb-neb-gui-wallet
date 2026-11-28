@@ -4,7 +4,7 @@ use eframe::egui::{self, Align, Color32, FontId, Frame, Layout, Margin, RichText
 use zeroize::Zeroize;
 
 use crate::app::{App, Prompt, Purpose, SendFailure, SendRow, Session, Tab, field_id, wall};
-use crate::config::{Contact, Lang, Theme};
+use crate::config::{Contact, Lang, Motion, Theme};
 use crate::explorer::{self, Kind};
 use crate::i18n::{L, parse_amount};
 use crate::journal::{State, now};
@@ -55,18 +55,6 @@ pub fn recipients(rows: &[SendRow], l: L) -> Result<Vec<Recipient>, String> {
     Ok(out)
 }
 
-fn kind_badge(ui: &mut Ui, p: &Palette, l: L, kind: &Kind) {
-    let (t, c) = match kind {
-        Kind::Mined => (l.t("mined", "gemint"), p.acc),
-        Kind::In => (l.t("in", "ein"), p.good),
-        Kind::Out => (l.t("out", "aus"), p.bad),
-        Kind::SelfPay => (l.t("self", "selbst"), p.mut1),
-        Kind::Carryover => (l.t("carry-over", "übertrag"), p.tess),
-        Kind::Other => ("tx", p.mut1),
-    };
-    w::badge(ui, t, c);
-}
-
 impl App {
     pub fn main_ui(&mut self, ui: &mut Ui) {
         let p = self.p;
@@ -85,12 +73,15 @@ impl App {
             egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
                 let avail = ui.available_width();
                 let width = (avail - 52.0).min(1140.0);
+                let tab = self.session.as_ref().map(|s| s.tab).unwrap_or(Tab::Overview);
+                if tab == Tab::Overview {
+                    self.sky_band(ui, &mut acts);
+                }
                 ui.add_space(22.0);
                 ui.horizontal(|ui| {
                     ui.add_space(((avail - width) / 2.0).max(0.0));
                     ui.vertical(|ui| {
                         ui.set_width(width);
-                        let tab = self.session.as_ref().map(|s| s.tab).unwrap_or(Tab::Overview);
                         match tab {
                             Tab::Overview => self.overview(ui, width, &mut acts),
                             Tab::Send => self.send_tab(ui, &mut acts),
@@ -219,7 +210,7 @@ impl App {
                 ui.spacing_mut().item_spacing.x = 7.0;
                 let (r, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
                 ui.painter().circle_filled(r.center(), 3.5, dot);
-                ui.label(RichText::new(text).font(FontId::new(11.5, crate::theme::mono_bold())).color(p.ink).extra_letter_spacing(1.0));
+                ui.label(RichText::new(text).font(FontId::new(11.5, crate::theme::mono_bold())).color(dot).extra_letter_spacing(0.9));
             });
             let kv = |ui: &mut Ui, k: &str, v: &str| {
                 ui.horizontal(|ui| {
@@ -234,6 +225,12 @@ impl App {
             let has_explorer = self.conn.as_ref().is_ok_and(|c| c.explorer.is_some());
             if let Some(snap) = &s.snap {
                 kv(ui, l.t("Height", "Höhe"), &l.int(u64::from(snap.coins.tip)));
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    ui.label(w::mono(l.t("Next block", "Nächster Block"), 12.5, p.mut1));
+                    let kepler = (snap.coins.tip + 1) % 2 == 0;
+                    ui.label(RichText::new(if kepler { "Kepler" } else { "TESS" }).font(FontId::new(12.5, crate::theme::mono_bold())).color(if kepler { p.acc_hi } else { p.tess }));
+                });
                 let ex = match (snap.explorer_tip, &snap.explorer_error) {
                     (Some(_), None) => l.t("ok", "ok"),
                     (_, Some(_)) => l.t("unreachable", "nicht erreichbar"),
@@ -368,128 +365,245 @@ impl App {
         }
     }
 
+    /// The sky over the full width of the overview (see `sky`); a click on a star opens its block in the explorer.
+    /// A menu at its top right sets the animation or folds the sky away (a slim strip stays, nothing is drawn).
+    fn sky_band(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
+        const FULL: f32 = 304.0;
+        const STRIP: f32 = 40.0;
+        let (p, l, motion) = (self.p, self.l, self.settings.motion);
+        let shown = !self.settings.sky_hidden;
+        let explorer = explorer_base(&self.conn);
+        let k = ui.ctx().animate_bool_with_time(egui::Id::unique("sky-shown"), shown, 0.35);
+        let Some(s) = &mut self.session else { return };
+        let band = if k > 0.0 {
+            let tip = s.snap.as_ref().map(|sn| sn.coins.tip).or(s.sky.newest()).unwrap_or(0);
+            let waiting = s.journal().pending().count();
+            let (clicked, vis) = s.sky.show(ui, FULL, STRIP + (FULL - STRIP) * k, l, &crate::sky::Mine { waiting, tip }, motion);
+            if let Some(h) = clicked
+                && let Some(base) = &explorer
+            {
+                acts.push(Act::OpenUrl(explorer::block_url(base, h)));
+            }
+            vis
+        } else {
+            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), STRIP), Sense::hover());
+            ui.painter().rect_filled(r, 0, Color32::from_rgb(8, 8, 26));
+            ui.painter().line_segment([r.left_bottom(), r.right_bottom()], Stroke::new(1.0, p.line));
+            let head = ui.painter().layout_job({
+                let mut job = egui::text::LayoutJob::default();
+                let f = |c| egui::TextFormat { font_id: FontId::new(11.5, mono_medium()), color: c, extra_letter_spacing: 1.8, ..Default::default() };
+                job.append(l.t("01 // THE SKY", "01 // DER HIMMEL"), 0.0, f(Color32::from_rgb(0x8a, 0x7d, 0xff)));
+                job.append(l.t("folded away · not drawn", "eingeklappt · wird nicht gezeichnet"), 12.0, egui::TextFormat { font_id: FontId::new(11.5, egui::FontFamily::Monospace), color: p.mut1, ..Default::default() });
+                job
+            });
+            ui.painter().galley(egui::pos2(r.left() + 28.0, r.center().y - head.size().y / 2.0), head, p.mut1);
+            r
+        };
+        let mut new_motion = motion;
+        let mut toggle = false;
+        let btn = egui::Rect::from_min_size(egui::pos2(band.right() - 28.0 - 160.0, band.top() + 7.0), vec2(160.0, 26.0));
+        // a child of its own over the sky: it must not move the layout below
+        let mut over = ui.new_child(egui::UiBuilder::new().max_rect(btn).layout(Layout::right_to_left(Align::Center)));
+        {
+            let ui = &mut over;
+            if shown {
+                ui.menu_button(RichText::new(l.t("Animation ▾", "Animation ▾")).font(FontId::new(12.0, egui::FontFamily::Monospace)).color(p.ink2), |ui| {
+                    ui.label(w::key_label(&p, l.t("Sky animation", "Himmel-Animation")));
+                    ui.radio_value(&mut new_motion, Motion::Full, l.t("Full", "Voll"));
+                    ui.radio_value(&mut new_motion, Motion::Calm, l.t("Calm", "Ruhig"));
+                    ui.radio_value(&mut new_motion, Motion::Off, l.t("Off (a still picture)", "Aus (Standbild)"));
+                    ui.separator();
+                    if ui.button(l.t("Fold the sky away ▴", "Himmel einklappen ▴")).clicked() {
+                        toggle = true;
+                        ui.close();
+                    }
+                });
+            } else if w::small(ui, &p, l.t("Show the sky ▾", "Himmel zeigen ▾")).clicked() {
+                toggle = true;
+            }
+        }
+        if new_motion != motion {
+            self.settings.motion = new_motion;
+            acts.push(Act::SaveSettings);
+        }
+        if toggle {
+            self.settings.sky_hidden = !self.settings.sky_hidden;
+            acts.push(Act::SaveSettings);
+        }
+    }
+
     fn overview(&mut self, ui: &mut Ui, width: f32, acts: &mut Vec<Act>) {
         let (p, l) = (self.p, self.l);
         self.warnings(ui, acts);
         let explorer = explorer_base(&self.conn);
+        let contacts = self.settings.contacts.clone();
         let Some(s) = &mut self.session else { return };
-        // the balance on the night sky
-        // the sky is drawn behind the balance once its size is known, so the box always fits its content
         let first = s.keys[0].clone();
         let (total, spendable, maturing) = s.snap.as_ref().map_or((None, 0, 0), |sn| {
             (Some(sn.coins.total()), sn.coins.mature_total(), sn.coins.immature_total())
         });
-        let bg = ui.painter().add(egui::Shape::Noop);
-        let hero = Frame::new()
-            .inner_margin(Margin { left: 30, right: 30, top: 24, bottom: 26 })
-            .show(ui, |ui| {
-                ui.set_width(width - 60.0);
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(width - 60.0 - 190.0);
-                        w::section(ui, &p, "01", l.t("Balance", "Guthaben"), &s.name);
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(w::mono(&first.address, 12.5, p.ink2));
-                            w::copy_button(ui, &p, &first.address, l.t("copy", "kopieren"), l.t("copied", "kopiert"));
-                        });
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 10.0;
-                            let v = total.map_or("—".to_string(), |t| l.amount(t));
-                            ui.label(RichText::new(v).font(FontId::new(60.0, display())).color(p.ink));
-                            ui.label(RichText::new("NEB").font(FontId::new(20.0, mono_medium())).color(p.acc));
-                        });
-                        if total.is_some() {
-                            ui.label(w::mono(
-                                &format!(
-                                    "{} {} NEB  ·  {} {} NEB",
-                                    l.t("spendable", "verfügbar"),
-                                    l.amount(spendable),
-                                    l.t("maturing", "reifend"),
-                                    l.amount(maturing)
-                                ),
-                                13.0,
-                                p.ink2,
-                            ));
-                        } else {
-                            ui.label(w::mono(l.t("reading the chain …", "lese die Kette …"), 13.0, p.mut1));
-                        }
-                        ui.add_space(12.0);
-                        ui.horizontal(|ui| {
-                            if w::primary(ui, &p, l.t("Send", "Senden"), true).clicked() {
-                                s.tab = Tab::Send;
-                            }
-                            if w::ghost(ui, &p, l.t("Receive", "Empfangen")).clicked() {
-                                s.tab = Tab::Receive;
-                            }
-                        });
+        let pend = s.pending_out();
+        let gap = 20.0;
+        let _ = width;
+        // balance above, activity below
+        {
+            {
+                card(ui, &p, |ui| {
+                    w::section(ui, &p, "02", l.t("Balance", "Guthaben"), &s.name);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        let v = total.map_or("—".to_string(), |t| l.amount(t));
+                        ui.label(RichText::new(v).font(FontId::new(46.0, display())).color(p.ink));
+                        ui.label(RichText::new("NEB").font(FontId::new(15.0, egui::FontFamily::Monospace)).color(p.mut1));
                     });
-                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                        w::qr(ui, &first.address, 150.0);
+                    if total.is_none() {
+                        ui.label(w::mono(l.t("reading the chain …", "lese die Kette …"), 12.5, p.mut1));
+                    }
+                    ui.add_space(8.0);
+                    let tg = 10.0;
+                    let tw = ((ui.available_width() - 2.0 * tg) / 3.0).floor();
+                    let snap = s.snap.as_ref();
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = tg;
+                        w::tile(ui, &p, tw, l.t("Spendable", "Verfügbar"), &snap.map_or("—".into(), |_| l.amount(spendable)), "", l.t("ready to send", "jetzt sendbar"), None);
+                        w::tile(ui, &p, tw, l.t("Maturing", "Reifend"), &snap.map_or("—".into(), |_| l.amount(maturing)), "", l.t("mined, 100 blocks", "gemint, 100 Blöcke"), (maturing > 0).then_some(p.pending));
+                        let way = if pend > 0 {
+                            l.t("waiting for a block", "wartet auf einen Block")
+                        } else {
+                            l.t("nothing waiting", "nichts unterwegs")
+                        };
+                        w::tile(ui, &p, tw, l.t("On its way", "Unterwegs"), &l.amount(pend), "", way, (pend > 0).then_some(p.mine));
+                    });
+                    ui.add_space(10.0);
+                    ui.separator();
+                    ui.add_space(6.0);
+                    ui.label(w::key_label(&p, l.t("Your address", "Deine Adresse")));
+                    ui.add(egui::Label::new(w::mono(&first.address, 13.0, p.ink)).wrap());
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if w::primary(ui, &p, l.t("Send", "Senden"), true).clicked() {
+                            s.tab = Tab::Send;
+                        }
+                        if w::ghost(ui, &p, l.t("Receive · QR", "Empfangen · QR")).clicked() {
+                            s.tab = Tab::Receive;
+                        }
+                        w::copy_button(ui, &p, &first.address, l.t("Copy address", "Adresse kopieren"), l.t("copied", "kopiert"));
                     });
                 });
-            })
-            .response
-            .rect;
-        ui.painter().set(bg, egui::Shape::Vec(w::sky_shapes(hero, &p, 3)));
-        ui.add_space(14.0);
-        // tiles
-        let gap = 12.0;
-        let tw = (width - 3.0 * gap) / 4.0;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = gap;
-            let snap = s.snap.as_ref();
-            w::tile(ui, &p, tw, l.t("Spendable", "Verfügbar"), &snap.map_or("—".into(), |_| l.amount(spendable)), "NEB", l.t("can be sent now", "jetzt sendbar"), None);
-            w::tile(
-                ui,
-                &p,
-                tw,
-                l.t("Maturing", "Reifend"),
-                &snap.map_or("—".into(), |_| l.amount(maturing)),
-                "NEB",
-                l.t("mined coins wait 100 blocks", "geminte Coins warten 100 Blöcke"),
-                None,
-            );
-            let pend = s.pending_out();
-            w::tile(
-                ui,
-                &p,
-                tw,
-                l.t("Outgoing", "Ausgehend"),
-                &l.amount(pend),
-                "NEB",
-                l.t("waiting for a block", "wartet auf einen Block"),
-                (pend > 0).then_some(p.pending),
-            );
-            w::tile(
-                ui,
-                &p,
-                tw,
-                l.t("Block height", "Blockhöhe"),
-                &snap.map_or("—".into(), |sn| l.int(u64::from(sn.coins.tip))),
-                "",
-                &snap.map_or(String::new(), |sn| l.ago(sn.at, now())),
-                Some(p.acc),
-            );
-        });
-        ui.add_space(14.0);
-        card(ui, &p, |ui| {
-            w::section(ui, &p, "02", l.t("Recent activity", "Letzte Bewegungen"), if explorer.is_some() { l.t("history from the explorer", "Verlauf vom Explorer") } else { "" });
-            activity_rows(ui, &p, l, s, explorer.as_deref(), 6, acts);
-            ui.add_space(4.0);
-            if w::ghost(ui, &p, l.t("All history →", "Ganzer Verlauf →")).clicked() {
-                s.tab = Tab::History;
             }
-        });
+            ui.add_space(gap);
+            {
+                card(ui, &p, |ui| {
+                    ui.horizontal(|ui| {
+                        w::section(ui, &p, "03", l.t("Activity", "Aktivität"), "");
+                        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                            if w::small(ui, &p, l.t("all →", "alle →")).clicked() {
+                                s.tab = Tab::History;
+                            }
+                        });
+                    });
+                    activity_rows(ui, &p, l, s, &contacts, explorer.as_deref(), 5, false, acts);
+                });
+            }
+        }
         if s.keys.len() > 1 {
-            ui.add_space(14.0);
+            ui.add_space(gap);
             card(ui, &p, |ui| {
-                w::section(ui, &p, "03", l.t("Addresses", "Adressen"), &format!("{}", s.keys.len()));
+                w::section(ui, &p, "04", l.t("Addresses", "Adressen"), &format!("{}", s.keys.len()));
                 address_list(ui, &p, l, s);
             });
         }
     }
 
+    /// The send tab: the form, the review or the result; below it what leaves the wallet and where the payment goes in
+    /// the sky.
     fn send_tab(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
+        self.send_main(ui, acts);
+        ui.add_space(20.0);
+        self.send_side(ui);
+    }
+
+    fn send_side(&mut self, ui: &mut Ui) {
+        let (p, l) = (self.p, self.l);
+        let Some(s) = &mut self.session else { return };
+        let tip = s.snap.as_ref().map(|sn| sn.coins.tip);
+        let since = s.sky.stars.front().map(|st| now().saturating_sub(st.time));
+        let next_star = |ui: &mut Ui| {
+            ui.label(w::key_label(&p, l.t("Goes into the next star", "Kommt in den nächsten Stern")));
+            ui.horizontal(|ui| {
+                if let Some(tp) = tip {
+                    w::slot_chip(ui, &p, (tp + 1) % 2 == 0);
+                    let when = match since {
+                        Some(sc) if sc < 60 => format!("{} {} s", l.t("in about", "in etwa"), 60 - sc),
+                        Some(_) => l.t("any moment", "jeden Moment").to_string(),
+                        None => String::new(),
+                    };
+                    ui.label(w::mono(&format!("#{} · {when}", l.int(u64::from(tp + 1))), 12.5, p.ink2));
+                }
+            });
+            ui.label(w::mono(l.t("60 confirmations, about an hour, and it is final.", "60 Bestätigungen, etwa eine Stunde, dann ist sie final."), 11.5, p.mut1));
+        };
+        card(ui, &p, |ui| {
+            if s.send.result.is_some() {
+                w::section(ui, &p, "04", l.t("In the sky", "Am Himmel"), "");
+                ui.label(RichText::new(l.t(
+                    "Your payment is a gold light in the nebula of the overview now. With the next block it flies into its star and circles it; the ring around the star fills with the confirmations.",
+                    "Deine Zahlung ist jetzt ein goldenes Licht im Nebel der Übersicht. Mit dem nächsten Block fliegt sie in ihren Stern und kreist um ihn; der Ring um den Stern füllt sich mit den Bestätigungen.",
+                )).color(p.ink2));
+                ui.add_space(8.0);
+                if w::ghost(ui, &p, l.t("Watch it on the overview", "In der Übersicht ansehen")).clicked() {
+                    s.tab = Tab::Overview;
+                }
+                return;
+            }
+            if s.send.review.is_some() {
+                w::section(ui, &p, "03", l.t("After you sign", "Nach dem Signieren"), "");
+                ui.label(RichText::new(l.t(
+                    "The wallet reads the signed payment back and compares it with the review line by line: same coins, same recipients, change to your own address, every signature valid. Nothing is sent if one line differs.",
+                    "Die Wallet liest die signierte Zahlung zurück und vergleicht sie Zeile für Zeile mit der Prüfung: dieselben Coins, dieselben Empfänger, Wechselgeld an deine eigene Adresse, jede Signatur gültig. Weicht eine Zeile ab, wird nichts gesendet.",
+                )).color(p.ink2));
+                ui.add_space(10.0);
+                next_star(ui);
+                return;
+            }
+            w::section(ui, &p, "02", l.t("Summary", "Zusammenfassung"), "");
+            let pool = s.pool();
+            let available: u64 = pool.iter().map(|u| u.amount).sum();
+            match recipients(&s.send.rows, l).and_then(|r| tx::preview(&pool, r, &s.keys[0])) {
+                Ok(pv) => {
+                    let to = pv.total_to_recipients();
+                    let leaves = to + pv.fee;
+                    egui::Grid::new("summary").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
+                        ui.label(w::mono(l.t("to the recipients", "an die Empfänger"), 12.0, p.mut1));
+                        ui.label(w::mono(&l.amount(to), 13.5, p.ink));
+                        ui.end_row();
+                        ui.label(w::mono(l.t("fee", "Gebühr"), 12.0, p.mut1));
+                        ui.label(w::mono(&l.amount(pv.fee), 13.5, p.ink));
+                        ui.end_row();
+                        ui.label(w::key_label(&p, l.t("Leaves", "Verlässt")));
+                        ui.label(RichText::new(l.amount(leaves)).font(FontId::new(13.5, crate::theme::mono_bold())).color(p.mine));
+                        ui.end_row();
+                        ui.label(w::mono(l.t("spendable after", "danach verfügbar"), 12.0, p.mut1));
+                        ui.label(w::mono(&l.amount(available.saturating_sub(leaves)), 13.5, p.ink2));
+                        ui.end_row();
+                    });
+                }
+                Err(_) => {
+                    ui.label(w::mono(l.t("Enter an address and an amount.", "Adresse und Betrag eingeben."), 12.5, p.mut1));
+                }
+            }
+            ui.add_space(12.0);
+            next_star(ui);
+            ui.add_space(10.0);
+            ui.label(w::mono(
+                l.t("Nothing is signed yet. The review shows every line before your password is asked.", "Noch ist nichts signiert. Die Prüfung zeigt jede Zeile, bevor dein Passwort abgefragt wird."),
+                11.5,
+                p.mut1,
+            ));
+        });
+    }
+
+    fn send_main(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
         let (p, l) = (self.p, self.l);
         let explorer = explorer_base(&self.conn);
         let contacts = self.settings.contacts.clone();
@@ -746,7 +860,10 @@ impl App {
                     });
                     ui.add_space(10.0);
                     ui.label(w::mono(
-                        l.t("Send only NEB to this address. Mining pools pay to it as well.", "Nur NEB an diese Adresse senden. Mining-Pools zahlen ebenfalls dorthin."),
+                        l.t(
+                            "Send only NEB to this address. Mining pools pay to it as well. A payment to you shows up in the sky of the overview as a green planet.",
+                            "Nur NEB an diese Adresse senden. Mining-Pools zahlen ebenfalls dorthin. Eine Zahlung an dich erscheint im Himmel der Übersicht als grüner Planet.",
+                        ),
                         12.0,
                         p.mut1,
                     ));
@@ -800,6 +917,7 @@ impl App {
     fn history_tab(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
         let (p, l) = (self.p, self.l);
         let explorer = explorer_base(&self.conn);
+        let contacts = self.settings.contacts.clone();
         let Some(s) = &mut self.session else { return };
         let pending: Vec<_> = s.journal().sent.iter().filter(|x| matches!(x.state, State::Pending | State::Unclear)).cloned().collect();
         if !pending.is_empty() {
@@ -853,7 +971,7 @@ impl App {
                 }
                 return;
             }
-            activity_rows(ui, &p, l, s, explorer.as_deref(), usize::MAX, acts);
+            activity_rows(ui, &p, l, s, &contacts, explorer.as_deref(), usize::MAX, true, acts);
             if s.history_page < s.history_pages {
                 ui.add_space(6.0);
                 let label = if s.history_loading { l.t("loading …", "lade …") } else { l.t("Load more", "Mehr laden") };
@@ -907,25 +1025,52 @@ impl App {
                 ui.label(w::mono(l.t("No contacts yet.", "Noch keine Kontakte."), 12.5, p.mut1));
             }
             let mut delete = None;
-            for (i, c) in settings.contacts.iter().enumerate() {
-                ui.horizontal(|ui| {
-                    ui.add_sized([180.0, 24.0], egui::Label::new(w::strong(&c.name, p.ink)).truncate());
-                    ui.label(w::mono(&w::short(&c.address, 14, 8), 13.0, p.ink2)).on_hover_text(&c.address);
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if w::danger(ui, &p, l.t("Delete", "Löschen")).clicked() {
-                            delete = Some(i);
-                        }
-                        w::copy_button(ui, &p, &c.address, l.t("copy", "kopieren"), l.t("copied", "kopiert"));
-                        if w::ghost(ui, &p, l.t("Pay", "Zahlen")).clicked() {
-                            s.send.review = None;
-                            s.send.result = None;
-                            s.send.rows = vec![SendRow { address: c.address.clone(), amount: String::new() }];
-                            s.tab = Tab::Send;
-                        }
-                    });
+            let gap = 14.0;
+            let cw = ((ui.available_width() - 2.0 * gap) / 3.0).floor();
+            for (row_i, chunk) in settings.contacts.chunks(3).enumerate() {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    for (j, c) in chunk.iter().enumerate() {
+                        let i = row_i * 3 + j;
+                        ui.allocate_ui(vec2(cw, 0.0), |ui| {
+                            Frame::new().fill(p.card2).stroke(Stroke::new(1.0, p.line)).corner_radius(3).inner_margin(Margin::same(14)).show(ui, |ui| {
+                                ui.set_width(cw - 30.0);
+                                ui.horizontal(|ui| {
+                                    w::star_glyph(ui, w::address_color(&p, &c.address), 40.0);
+                                    ui.vertical(|ui| {
+                                        ui.add(egui::Label::new(w::strong(&c.name, p.ink)).truncate());
+                                        ui.label(w::mono(&w::short(&c.address, 12, 8), 12.0, p.ink2)).on_hover_text(&c.address);
+                                    });
+                                });
+                                ui.add_space(8.0);
+                                ui.horizontal(|ui| {
+                                    if w::small(ui, &p, l.t("Pay", "Zahlen")).clicked() {
+                                        s.send.review = None;
+                                        s.send.result = None;
+                                        s.send.rows = vec![SendRow { address: c.address.clone(), amount: String::new() }];
+                                        s.tab = Tab::Send;
+                                    }
+                                    w::copy_button(ui, &p, &c.address, l.t("copy", "kopieren"), l.t("copied", "kopiert"));
+                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        if w::danger(ui, &p, l.t("Delete", "Löschen")).clicked() {
+                                            delete = Some(i);
+                                        }
+                                    });
+                                });
+                            });
+                        });
+                    }
                 });
-                ui.separator();
+                ui.add_space(gap);
             }
+            ui.label(w::mono(
+                l.t(
+                    "Each contact has its own star: its colour comes from the address, so a changed address looks different at once.",
+                    "Jeder Kontakt hat seinen eigenen Stern: Seine Farbe kommt aus der Adresse, eine geänderte Adresse sieht also sofort anders aus.",
+                ),
+                11.5,
+                p.mut1,
+            ));
             if let Some(i) = delete {
                 settings.contacts.remove(i);
                 changed = true;
@@ -1076,6 +1221,35 @@ impl App {
                     acts.push(Act::Lang(lang));
                 }
             });
+            ui.add_space(12.0);
+            let mut show = !settings.sky_hidden;
+            if ui.checkbox(&mut show, l.t("Show the sky on the overview", "Himmel in der Übersicht zeigen")).changed() {
+                settings.sky_hidden = !show;
+                acts.push(Act::SaveSettings);
+            }
+            ui.add_space(6.0);
+            ui.label(w::key_label(&p, l.t("Sky animation", "Himmel-Animation")));
+            let cur = match settings.motion {
+                Motion::Full => 0,
+                Motion::Calm => 1,
+                Motion::Off => 2,
+            };
+            if let Some(i) = w::choice(ui, &p, &[l.t("Full", "Voll"), l.t("Calm", "Ruhig"), l.t("Off", "Aus")], cur) {
+                settings.motion = [Motion::Full, Motion::Calm, Motion::Off][i];
+                acts.push(Act::SaveSettings);
+            }
+            ui.label(w::mono(
+                match settings.motion {
+                    Motion::Full => l.t(
+                        "Up to 30 frames a second while the window is in front, 4 when it is behind, none when it is minimised.",
+                        "Bis zu 30 Bilder pro Sekunde, solange das Fenster vorn ist, 4 dahinter, keine, wenn es minimiert ist.",
+                    ),
+                    Motion::Calm => l.t("About 10 frames a second, no twinkling; new blocks still glide in.", "Etwa 10 Bilder pro Sekunde, kein Funkeln; neue Blöcke gleiten weiter herein."),
+                    Motion::Off => l.t("A still picture, redrawn once a second.", "Ein Standbild, einmal pro Sekunde neu gezeichnet."),
+                },
+                11.5,
+                p.mut1,
+            ));
         });
         ui.add_space(14.0);
         card(ui, &p, |ui| {
@@ -1323,37 +1497,101 @@ fn address_list(ui: &mut Ui, p: &Palette, l: L, s: &Session) {
     }
 }
 
-/// Pending payments of the journal, then the explorer's history.
-fn activity_rows(ui: &mut Ui, p: &Palette, l: L, s: &Session, explorer: Option<&str>, max: usize, acts: &mut Vec<Act>) {
+/// Pending payments of the journal, then the explorer's history: one row each with the direction, who, the block
+/// and its confirmations. `wide` (the history tab): grouped by day, with the slot chip of the block.
+#[allow(clippy::too_many_arguments)]
+fn activity_rows(ui: &mut Ui, p: &Palette, l: L, s: &Session, contacts: &[Contact], explorer: Option<&str>, max: usize, wide: bool, acts: &mut Vec<Act>) {
     let mut n = 0;
     let t = now();
+    let tip = s.snap.as_ref().map(|sn| sn.coins.tip);
+    let name_of = |addr: &str| contacts.iter().find(|c| c.address == addr).map(|c| c.name.clone()).unwrap_or_else(|| w::short(addr, 8, 4));
+    // the day of a time, UTC (the date part of `utc_date`)
+    let date = |time: u64| crate::i18n::utc_date(time).chars().take(10).collect::<String>();
+    let (today, yesterday) = (date(t), date(t.saturating_sub(86_400)));
+    let mut shown_day = String::new();
+    let mut day = |ui: &mut Ui, time: u64| {
+        let d = date(time);
+        if wide && d != shown_day {
+            let label = if d == today { l.t("Today", "Heute").to_string() } else if d == yesterday { l.t("Yesterday", "Gestern").to_string() } else { d.clone() };
+            ui.add_space(8.0);
+            ui.label(w::key_label(p, &label));
+            shown_day = d;
+        }
+    };
     let pending: Vec<_> = s.journal().pending().cloned().collect();
     for sent in &pending {
         if n >= max {
             return;
         }
+        day(ui, sent.time);
         row(ui, p, |ui| {
-            w::badge(ui, l.t("pending", "offen"), p.pending);
-            ui.label(w::mono(&l.delta(-(sent.debit().min(i64::MAX as u64) as i64)), 14.0, p.pending));
-            ui.label(w::mono(&l.ago(sent.time, t), 12.0, p.mut1));
-            ui.label(w::mono(&w::short(&sent.txid, 10, 6), 12.0, p.ink2));
+            w::dir_icon(ui, true, p.mine);
+            ui.vertical(|ui| {
+                let to = sent.recipients.first().map(|(a, _)| name_of(a)).unwrap_or_default();
+                ui.label(RichText::new(format!("{} {to}", l.t("Sent to", "Gesendet an"))).size(14.0).color(p.ink));
+                ui.label(w::mono(&format!("{} · {}", l.t("waiting for the next star", "wartet auf den nächsten Stern"), l.ago(sent.time, t)), 11.5, p.mut1));
+            });
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(RichText::new(l.delta(-(sent.debit().min(i64::MAX as u64) as i64))).font(FontId::new(13.5, crate::theme::mono_bold())).color(p.ink));
+                ui.add_space(14.0);
+                ui.label(w::mono(l.t("waiting", "wartet"), 11.5, p.mine));
+                w::conf_ring(ui, p, 0.0, p.mine, true);
+            });
         });
         n += 1;
     }
-    let tip = s.snap.as_ref().map(|sn| sn.coins.tip);
     for h in &s.history {
         if n >= max {
             return;
         }
+        day(ui, h.time);
+        let (out, color, title) = match h.kind {
+            Kind::Out => (true, p.acc_hi, l.t("Sent", "Gesendet")),
+            Kind::In => (false, p.good, l.t("Received", "Empfangen")),
+            Kind::Mined => (false, p.pending, l.t("Mined", "Gemint")),
+            Kind::SelfPay => (true, p.mut1, l.t("To yourself", "An dich selbst")),
+            Kind::Carryover => (false, p.tess, l.t("Carry-over", "Übertrag")),
+            Kind::Other => (true, p.mut1, l.t("Transaction", "Transaktion")),
+        };
+        let confs = tip.map(|tp| tp.saturating_sub(h.height) + 1).unwrap_or(0);
+        let (status, status_color, frac) = if h.kind == Kind::Mined && confs < 100 {
+            (format!("{} {}", l.t("matures in", "reif in"), 100 - confs), p.pending, confs as f32 / 100.0)
+        } else if confs >= 60 {
+            (l.t("final", "final").to_string(), p.good, 1.0)
+        } else {
+            (format!("{confs}/60"), p.tess, confs as f32 / 60.0)
+        };
         let r = row(ui, p, |ui| {
-            kind_badge(ui, p, l, &h.kind);
-            let color = if h.delta < 0 { p.bad } else if h.delta > 0 { p.good } else { p.mut1 };
-            ui.add_sized([150.0, 20.0], egui::Label::new(w::mono(&l.delta(h.delta), 14.0, color)));
-            ui.label(w::mono(&l.ago(h.time, t), 12.0, p.mut1));
-            let conf = tip.map(|tp| tp.saturating_sub(h.height) + 1).unwrap_or(0);
-            ui.label(w::mono(&format!("#{} · {} {}", l.int(u64::from(h.height)), l.int(u64::from(conf)), l.t("conf.", "Best.")), 12.0, p.mut1));
+            w::dir_icon(ui, out, color);
+            ui.vertical(|ui| {
+                ui.label(RichText::new(title).size(14.0).color(p.ink));
+                if wide {
+                    ui.label(w::mono(&l.ago(h.time, t), 11.5, p.mut1));
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        ui.label(w::mono(&format!("#{} · ", l.int(u64::from(h.height))), 11.5, p.mut1));
+                        ui.label(w::mono(&status, 11.5, status_color));
+                    });
+                }
+            });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(w::mono(&w::short(&h.txid, 10, 6), 12.0, p.acc));
+                let c = if h.delta > 0 { p.good } else { p.ink };
+                let amount = RichText::new(l.delta(h.delta)).font(FontId::new(13.5, crate::theme::mono_bold())).color(c);
+                if wide {
+                    ui.add_sized([110.0, 20.0], egui::Label::new(amount));
+                    ui.add_space(10.0);
+                    ui.add_sized([118.0, 20.0], egui::Label::new(w::mono(&status, 11.5, status_color)));
+                } else {
+                    ui.label(amount);
+                    ui.add_space(8.0);
+                }
+                w::conf_ring(ui, p, frac, status_color, false);
+                if wide {
+                    ui.add_space(18.0);
+                    ui.label(w::mono(&format!("#{}", l.int(u64::from(h.height))), 12.0, p.ink2));
+                    w::slot_chip(ui, p, h.height % 2 == 0);
+                }
             });
         });
         if let Some(base) = explorer

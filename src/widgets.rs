@@ -56,10 +56,10 @@ pub fn strong(text: &str, color: Color32) -> RichText {
 
 /// A dashboard tile: label, large value with unit, small line below.
 pub fn tile(ui: &mut Ui, p: &Palette, width: f32, k: &str, v: &str, unit: &str, sub: &str, v_color: Option<Color32>) {
-    Frame::new().fill(p.card).stroke(Stroke::new(1.0, p.line)).corner_radius(3).inner_margin(Margin::symmetric(18, 16)).show(
+    Frame::new().fill(p.card2).stroke(Stroke::new(1.0, p.line)).corner_radius(3).inner_margin(Margin::symmetric(12, 10)).show(
         ui,
         |ui| {
-            ui.set_width(width - 38.0);
+            ui.set_width(width - 26.0);
             ui.vertical(|ui| {
             ui.label(key_label(p, k));
             ui.add_space(2.0);
@@ -70,7 +70,7 @@ pub fn tile(ui: &mut Ui, p: &Palette, width: f32, k: &str, v: &str, unit: &str, 
                     ui.label(RichText::new(unit).font(FontId::new(13.0, mono_medium())).color(p.mut1));
                 }
             });
-            ui.label(mono(if sub.is_empty() { " " } else { sub }, 12.0, p.mut1));
+            ui.label(mono(if sub.is_empty() { " " } else { sub }, 11.5, p.mut1));
             });
         },
     );
@@ -386,4 +386,102 @@ pub fn strength_bar(ui: &mut Ui, p: &Palette, score: u8, label: &str) {
 
 pub fn mono_bold_text(text: &str, size: f32, color: Color32) -> RichText {
     RichText::new(text).font(FontId::new(size, mono_bold())).color(color)
+}
+
+/// The slot of a block as a chip, in the style of the explorer: KEPLER (violet) or TESS (teal).
+pub fn slot_chip(ui: &mut Ui, p: &Palette, kepler: bool) -> Response {
+    let (border, ink, name) = if kepler { (p.acc, p.acc_hi, "KEPLER") } else { (p.tess, p.tess, "TESS") };
+    let mut job = egui::text::LayoutJob::default();
+    job.append(name, 0.0, egui::TextFormat { font_id: FontId::new(11.0, mono_bold()), color: ink, extra_letter_spacing: 1.3, ..Default::default() });
+    let galley = ui.painter().layout_job(job);
+    let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 30.0, 22.0), Sense::hover());
+    ui.painter().rect_stroke(rect, 3, Stroke::new(1.0, border), StrokeKind::Inside);
+    ui.painter().circle_filled(egui::pos2(rect.left() + 12.0, rect.center().y), 4.0, border);
+    ui.painter().galley(egui::pos2(rect.left() + 22.0, rect.center().y - galley.size().y / 2.0), galley, ink);
+    resp
+}
+
+/// A small ring of confirmations: a gold dot while the payment waits, else filled to `frac` in `color`.
+pub fn conf_ring(ui: &mut Ui, p: &Palette, frac: f32, color: Color32, waiting: bool) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
+    let (c, r) = (rect.center(), 8.0);
+    ui.painter().circle_stroke(c, r, Stroke::new(2.0, p.mut1.gamma_multiply(0.3)));
+    if waiting {
+        ui.painter().circle_filled(c, 3.0, p.mine);
+        return resp;
+    }
+    let frac = frac.clamp(0.0, 1.0);
+    if frac <= 0.0 {
+        return resp;
+    }
+    let steps = ((40.0 * frac).ceil() as usize).max(2);
+    let pts: Vec<egui::Pos2> = (0..=steps)
+        .map(|i| {
+            let a = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * frac * i as f32 / steps as f32;
+            c + vec2(a.cos(), a.sin()) * r
+        })
+        .collect();
+    ui.painter().add(egui::Shape::line(pts, Stroke::new(2.0, color)));
+    resp
+}
+
+/// A round mark with an arrow: up-right for money that leaves, down-left for money that comes in.
+pub fn dir_icon(ui: &mut Ui, out: bool, color: Color32) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
+    let c = rect.center();
+    ui.painter().circle_filled(c, 15.0, color.gamma_multiply(0.14));
+    let s = Stroke::new(2.0, color);
+    let (from, to, h1, h2) = if out {
+        (c + vec2(-5.0, 5.0), c + vec2(5.0, -5.0), vec2(-6.0, 0.0), vec2(0.0, 6.0))
+    } else {
+        (c + vec2(5.0, -5.0), c + vec2(-5.0, 5.0), vec2(6.0, 0.0), vec2(0.0, -6.0))
+    };
+    ui.painter().line_segment([from, to], s);
+    ui.painter().line_segment([to, to + h1], s);
+    ui.painter().line_segment([to, to + h2], s);
+    resp
+}
+
+/// The colour of a contact's star, from its address: a changed address looks different at once.
+pub fn address_color(p: &Palette, address: &str) -> Color32 {
+    let sky = if p.dark { Color32::from_rgb(0x7c, 0xc4, 0xff) } else { Color32::from_rgb(0x2f, 0x6f, 0xb0) };
+    let set = [p.acc, p.tess, p.mine, p.good, p.pending, sky];
+    set[blake3::hash(address.as_bytes()).as_bytes()[0] as usize % set.len()]
+}
+
+/// A contact's star: glow, four rays, a white heart.
+pub fn star_glyph(ui: &mut Ui, color: Color32, size: f32) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+    let (c, r) = (rect.center(), size / 2.0);
+    for (k, a) in [(1.0, 0.10), (0.7, 0.14), (0.45, 0.2)] {
+        ui.painter().circle_filled(c, r * k, color.gamma_multiply(a));
+    }
+    let ray = r * 0.62;
+    let w = r * 0.13;
+    for (d, n) in [(vec2(0.0, -1.0), vec2(1.0, 0.0)), (vec2(1.0, 0.0), vec2(0.0, 1.0)), (vec2(0.0, 1.0), vec2(-1.0, 0.0)), (vec2(-1.0, 0.0), vec2(0.0, -1.0))] {
+        ui.painter().add(egui::Shape::convex_polygon(vec![c + n * w, c + d * ray, c - n * w], color, Stroke::NONE));
+    }
+    ui.painter().circle_filled(c, r * 0.15, Color32::WHITE);
+    resp
+}
+
+/// A row of buttons of which one is chosen (like DARK / LIGHT, for more than two). Returns the one clicked.
+pub fn choice(ui: &mut Ui, p: &Palette, options: &[&str], selected: usize) -> Option<usize> {
+    let mut out = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        for (i, name) in options.iter().enumerate() {
+            let on = i == selected;
+            let galley = ui.painter().layout_no_wrap(name.to_string(), FontId::new(12.0, FontFamily::Monospace), p.ink);
+            let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 26.0, 32.0), Sense::click());
+            let hover = resp.hovered() && !on;
+            ui.painter().rect_filled(rect, 0, if on { p.ink } else if hover { p.hover } else { Color32::TRANSPARENT });
+            ui.painter().rect_stroke(rect, 0, Stroke::new(1.0, p.line2), StrokeKind::Inside);
+            ui.painter().galley_with_override_text_color(rect.center() - galley.size() / 2.0, galley, if on { p.bg } else if hover { p.ink } else { p.mut1 });
+            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                out = Some(i);
+            }
+        }
+    });
+    out
 }

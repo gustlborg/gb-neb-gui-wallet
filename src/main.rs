@@ -21,6 +21,7 @@ mod keyfile;
 mod licences;
 mod net;
 mod node;
+mod sky;
 mod theme;
 mod tx;
 mod ui_main;

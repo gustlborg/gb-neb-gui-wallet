@@ -36,6 +36,8 @@ pub struct Palette {
     pub bad: Color32,
     pub warn: Color32,
     pub pending: Color32,
+    /// This wallet's own payments (the token `--mine` of the explorer's style sheet).
+    pub mine: Color32,
 }
 
 const fn hex(rgb: u32) -> Color32 {
@@ -65,6 +67,7 @@ pub const DARK: Palette = Palette {
     bad: hex(0xff6b7d),
     warn: hex(0xf2c14e),
     pending: hex(0xd7a8ff),
+    mine: hex(0xffd27a),
 };
 
 pub const LIGHT: Palette = Palette {
@@ -90,6 +93,7 @@ pub const LIGHT: Palette = Palette {
     bad: hex(0xd13a4e),
     warn: hex(0xb27a00),
     pending: hex(0x8d4bc4),
+    mine: hex(0xa86b00),
 };
 
 pub fn palette(theme: Theme) -> Palette {

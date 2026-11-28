@@ -129,6 +129,11 @@ impl Journal {
         self.sent.iter().filter(|s| s.state == State::Pending).flat_map(|s| s.outpoints()).collect()
     }
 
+    /// The txids of every payment in the journal.
+    pub fn txids(&self) -> impl Iterator<Item = &str> {
+        self.sent.iter().map(|s| s.txid.as_str())
+    }
+
     pub fn pending(&self) -> impl Iterator<Item = &Sent> {
         self.sent.iter().filter(|s| s.state == State::Pending)
     }

@@ -86,6 +86,11 @@ pub fn tx_url(base: &str, txid: &str) -> String {
     format!("{base}/tx/{txid}")
 }
 
+/// Link to a block on the explorer's website.
+pub fn block_url(base: &str, height: u32) -> String {
+    format!("{base}/block/{height}")
+}
+
 pub fn address_url(base: &str, address: &str) -> String {
     format!("{base}/address/{address}")
 }
