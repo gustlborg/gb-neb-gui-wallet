@@ -1105,12 +1105,19 @@ impl App {
             ui.label(w::mono(&format!("NEB Wallet {} · neb-wallet library 1.0.11 · Apache-2.0", env!("CARGO_PKG_VERSION")), 12.5, p.ink2));
             ui.label(w::mono(
                 l.t(
-                    "Connects only to the node and, if switched on, the explorer above. No telemetry, no update checks. Fonts: Anton, Archivo, IBM Plex Mono (SIL OFL 1.1). Licences of all parts: NOTICE and THIRD-PARTY-LICENSES.txt in the download.",
-                    "Verbindet sich nur mit der Node und, falls an, dem Explorer oben. Keine Telemetrie, keine Update-Abfragen. Schriften: Anton, Archivo, IBM Plex Mono (SIL OFL 1.1). Lizenzen aller Teile: NOTICE und THIRD-PARTY-LICENSES.txt im Download.",
+                    "Connects only to the node and, if switched on, the explorer above. No telemetry, no update checks. Fonts: Anton, Archivo, IBM Plex Mono (SIL OFL 1.1).",
+                    "Verbindet sich nur mit der Node und, falls an, dem Explorer oben. Keine Telemetrie, keine Update-Abfragen. Schriften: Anton, Archivo, IBM Plex Mono (SIL OFL 1.1).",
                 ),
                 11.5,
                 p.mut1,
             ));
+            ui.add_space(8.0);
+            if w::ghost(ui, &p, l.t("Licences", "Lizenzen")).on_hover_text(l.t(
+                "The licences of this program and of the libraries and fonts built into it.",
+                "Die Lizenzen dieses Programms und der eingebauten Bibliotheken und Schriften.",
+            )).clicked() {
+                self.licences = Some(0);
+            }
         });
     }
 

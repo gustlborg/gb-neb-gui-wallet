@@ -18,6 +18,7 @@ mod explorer;
 mod i18n;
 mod journal;
 mod keyfile;
+mod licences;
 mod net;
 mod node;
 mod theme;
@@ -67,6 +68,7 @@ impl eframe::App for App {
             Screen::Main => Some(Screen::Start),
             Screen::Taken => Some(Screen::Start),
         };
+        self.licences_modal(&ui.ctx().clone());
         // a task of this frame may have chosen a screen of its own (lock, open a file): that one wins
         if matches!(self.screen, Screen::Taken) {
             self.screen = next.unwrap_or(screen);

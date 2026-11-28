@@ -295,6 +295,8 @@ pub struct App {
     pub conn: Result<Conn, String>,
     pub prompt: Option<Prompt>,
     pub secrets_view: Option<SecretsView>,
+    /// The licence window, when open: the document shown (see `licences`).
+    pub licences: Option<usize>,
     pub start_error: Option<String>,
     pub last_input: f64,
     pub theme_applied: Option<crate::config::Theme>,
@@ -346,6 +348,7 @@ impl App {
             conn,
             prompt: None,
             secrets_view: None,
+            licences: None,
             start_error: None,
             last_input: wall(),
             theme_applied: None,

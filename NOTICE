@@ -4,8 +4,9 @@ Licensed under the Apache License, Version 2.0 (see LICENSE).
 This program uses the neb-wallet and neb-chain libraries of NEB (https://github.com/SilasEigen/neb, tag v1.0.11),
 licensed under the Apache License, Version 2.0.
 
-The release packages also hold THIRD-PARTY-LICENSES.txt: the licences of every library and font that is built into
-the program.
+THIRD-PARTY-LICENSES.txt holds the licences of every library that is built into the program, with the fonts some of
+them bring. The program carries LICENSE, this NOTICE and THIRD-PARTY-LICENSES.txt inside and shows them under
+"Licences" (on the start screen and in Settings → About).
 
 The program embeds the following fonts, licensed under the SIL Open Font License, Version 1.1 (text below):
 - IBM Plex Mono (Regular, Medium, SemiBold): the unmodified TTF files of IBM Plex Mono 2.5.0 (https://github.com/IBM/plex).

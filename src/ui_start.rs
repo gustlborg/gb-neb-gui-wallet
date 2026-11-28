@@ -148,7 +148,18 @@ fn footer(ui: &mut Ui, app: &mut App) {
     let (p, l) = (app.p, app.l);
     ui.add_space(14.0);
     ui.horizontal(|ui| {
-        ui.label(w::mono(&format!("v{} · {}", env!("CARGO_PKG_VERSION"), l.t("no telemetry", "keine Telemetrie")), 11.5, p.mut2));
+        ui.label(w::mono(&format!("v{} · {} ·", env!("CARGO_PKG_VERSION"), l.t("no telemetry", "keine Telemetrie")), 11.5, p.mut2));
+        // a link: the colour follows the pointer of the last frame
+        let id = egui::Id::unique("licences-link");
+        let color = w::mix(p.mut2, p.acc, w::hover_memory(ui, id));
+        let link = ui.add(egui::Label::new(w::mono(l.t("Licences", "Lizenzen"), 11.5, color).underline()).selectable(false).sense(egui::Sense::click()));
+        w::remember_hover(ui, id, link.hovered());
+        if link.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if link.clicked() {
+            app.licences = Some(0);
+        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if let Some(light) = w::seg(ui, &p, "Dark", "Light", app.settings.theme == crate::config::Theme::Light) {
                 app.set_theme(if light { crate::config::Theme::Light } else { crate::config::Theme::Dark });

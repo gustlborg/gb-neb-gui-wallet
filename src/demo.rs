@@ -4,7 +4,7 @@
 //! `NEBGW_DEMO_WALLET` + `NEBGW_DEMO_PASSWORD_FILE` open a wallet; `NEBGW_DEMO_TAB` picks what is shown: start,
 //! create, unlock, backup, overview, send, review, prompt, receive, history, contacts, settings, secrets.
 //! `NEBGW_DEMO_THEME=light` and `NEBGW_DEMO_LANG=de|en` change the look. `NEBGW_DEMO_TO` and `NEBGW_DEMO_AMOUNT` fill the
-//! send form.
+//! send form. `NEBGW_DEMO_LICENCES=0|1|2` opens the licence window on that document.
 
 use std::path::PathBuf;
 
@@ -72,6 +72,7 @@ impl App {
                 Some("en") => self.set_lang(crate::config::Lang::En),
                 _ => {}
             }
+            self.licences = env("NEBGW_DEMO_LICENCES").and_then(|s| s.parse().ok()).filter(|i| *i < 3);
             let wallet = env("NEBGW_DEMO_WALLET").map(PathBuf::from);
             match d.what.as_str() {
                 "start" => self.screen = Screen::Start,
